@@ -14,6 +14,7 @@
     "failed_auth",
   ];
   const LEVEL_NAMES = ["Normal", "Monitored", "Restricted", "Isolated"];
+  const PUBLIC_API_BASE = "https://sentinelml-api-0ja6.onrender.com";
   const API_BASE =
     typeof window.SENTINEL_ML_API_BASE === "string"
       ? window.SENTINEL_ML_API_BASE.replace(/\/+$/, "")
@@ -72,9 +73,10 @@
     return `${API_BASE}${path}`;
   }
 
-  async function fetchJson(path, options = {}, timeout = 10000) {
+  async function fetchJsonDetailed(path, options = {}, timeout = 10000) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeout);
+    const startedAt = performance.now();
     try {
       const response = await fetch(apiUrl(path), {
         cache: "no-store",
@@ -92,13 +94,22 @@
         }
         throw new Error(message);
       }
-      return await response.json();
+      const data = await response.json();
+      return {
+        data,
+        status: response.status,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+      };
     } catch (error) {
       if (error && error.name === "AbortError") throw new Error("request timed out");
       throw error;
     } finally {
       clearTimeout(timeoutId);
     }
+  }
+
+  async function fetchJson(path, options = {}, timeout = 10000) {
+    return (await fetchJsonDetailed(path, options, timeout)).data;
   }
 
   function requireNumber(value, label) {
@@ -129,6 +140,53 @@
       "aria-label",
       `${label.textContent}.${detail ? ` ${detail}.` : ""} Check the ML backend again.`,
     );
+  }
+
+  function recordLiveProof(raw, host, status, latencyMs) {
+    const json = $("live-proof-json");
+    const statusBadge = $("live-proof-status");
+    const latencyOutput = $("live-proof-latency");
+    const timestamp = $("live-proof-timestamp");
+    const source = $("live-proof-source");
+    if (!json || !statusBadge || !latencyOutput || !timestamp || !source) return;
+
+    const ok = status >= 200 && status < 300;
+    statusBadge.textContent = status === 200 ? "200 OK" : `HTTP ${status}`;
+    statusBadge.dataset.state = ok ? "ok" : "waiting";
+    latencyOutput.textContent = Number.isFinite(latencyMs) ? `${latencyMs} ms` : "— ms";
+
+    const respondedAt = new Date();
+    const iso = respondedAt.toISOString();
+    timestamp.dateTime = iso;
+    timestamp.textContent = iso.replace("T", " ").replace(/\.\d+Z$/, " UTC");
+
+    const inferenceSource =
+      raw && typeof raw.inference_source === "string" ? raw.inference_source : "—";
+    source.textContent = `inference_source: ${inferenceSource}`;
+    source.title = `Response for ${host || "selected host"}`;
+
+    let formatted;
+    try {
+      formatted = JSON.stringify(raw, null, 2);
+    } catch {
+      formatted = String(raw);
+    }
+    json.textContent = formatted && formatted.length ? formatted : "Empty JSON response";
+  }
+
+  function initLiveInspector() {
+    const endpoint = $("live-proof-endpoint");
+    if (endpoint) endpoint.textContent = `${PUBLIC_API_BASE}/predict`;
+    const toggle = $("live-inspector-toggle");
+    const body = $("live-inspector-body");
+    if (!toggle || !body) return;
+    toggle.addEventListener("click", () => {
+      const expanded = toggle.getAttribute("aria-expanded") === "true";
+      const nextExpanded = !expanded;
+      toggle.setAttribute("aria-expanded", String(nextExpanded));
+      body.hidden = !nextExpanded;
+      toggle.title = nextExpanded ? "Hide raw PyTorch response" : "Show raw PyTorch response";
+    });
   }
 
   function rawProfile(host, index) {
@@ -447,7 +505,7 @@
     predictionInFlight = true;
     try {
       const payload = buildPredictPayload(index);
-      const raw = await fetchJson(
+      const response = await fetchJsonDetailed(
         "/predict",
         {
           method: "POST",
@@ -456,8 +514,9 @@
         },
         10000,
       );
+      recordLiveProof(response.data, payload.host, response.status, response.latencyMs);
       if (epoch === simEpoch && runMode === "live" && backend.status === "live") {
-        applyPrediction(index, normalizePrediction(raw, payload.host));
+        applyPrediction(index, normalizePrediction(response.data, payload.host));
       }
     } catch (error) {
       if (epoch === simEpoch && runMode === "live" && backend.status === "live") {
@@ -866,6 +925,7 @@
     }
   });
 
+  initLiveInspector();
   syncRawSequences();
   renderPolicyPreview(null);
   $("apply-policy").disabled = true;
