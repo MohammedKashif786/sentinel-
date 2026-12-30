@@ -1,5 +1,15 @@
 # ML-Driven Adaptive Endpoint Security (LSTM + GNN + NLP policies)
 
+## Live FastAPI backend
+The browser simulator in `sentinelml-site/index.html` connects to the FastAPI PyTorch backend at https://sentinelml-api-0ja6.onrender.com.
+
+- **Health badge**: on load, `GET /health` sets the badge to **ML Backend: Live PyTorch** when the backend returns 200, or **Browser Fallback** when it is asleep or unreachable.
+- **Live Simulation**: sends `POST /predict` with the selected host, 12-window feature sequence, latest per-host windows, communication edges, and previous risk. Returned LSTM, GNN, authentication, traffic, fused risk, and top feature drivers update the dashboard.
+- **Replay Trained Run**: loads `GET /replay?host=h4&t_min=2380&t_max=2660`. The recorded h4 rows replace the built-in h4 trace; other endpoints remain a browser illustration.
+- **Admin Policy**: **Validate policy** calls `POST /policy/dry-run` and shows the Normal / Monitored / Restricted / Isolated window counts before applying thresholds to the simulator.
+
+If the backend is sleeping, offline, or a request fails, the dashboard automatically falls back to the browser-side simulation. The backend must allow the dashboard origin with CORS; production currently allows `https://sentinel-sentinelml-site.vercel.app`. For local preview, run `python scripts/preview_server.py 4174` from the repository root; it serves `sentinelml-site` and proxies `/api`-style requests through `/ml-api` so local origins can use the live backend without changing its CORS settings.
+
 ## Browser simulator preview
 Open the latest SentinelML browser preview: https://sentinelml-visual-redesign-sentinelml-updated-e881664f5b9a9813.v0.build
 
