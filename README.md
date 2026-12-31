@@ -11,6 +11,18 @@ The browser simulator in `sentinelml-site/index.html` connects to the FastAPI Py
 
 If the backend is sleeping, offline, or a request fails, the dashboard automatically falls back to the browser-side simulation. The backend must allow the dashboard origin with CORS; production currently allows `https://sentinel-sentinelml-site.vercel.app`. For local preview, run `python scripts/preview_server.py 4174` from the repository root; it serves `sentinelml-site` and proxies `/api`-style requests through `/ml-api` so local origins can use the live backend without changing its CORS settings.
 
+## 3D topology stage
+The **Network** card on the Live simulation page has a **2D / 3D** toggle. 2D stays the default and the fallback; 3D is loaded lazily on first use from `sentinelml-site/js/topology3d.js`, unmounts its WebGL canvas when you return to 2D, and falls back to 2D on WebGL context loss or render errors. **Expand Stage** opens a 75vh viewfinder stage for live demos (Esc, the backdrop, or Collapse Stage closes it), including a mirrored **Attack** control so attacks can be started without leaving the expanded view.
+
+The stage uses React Three Fiber, Drei, and procedural Three.js geometry/shaders only (no external models, HDRIs, or texture URLs). Its source lives in `tools/topology3d/`. Rebuild the committed browser bundle after editing that source:
+
+    cd tools/topology3d
+    npm install
+    npm run typecheck
+    npm run build
+
+The live PyTorch `/predict` payload edges are published on `window.sentinelLastPredictEdges` by `ml-backend.js`, so the 3D GraphSAGE conduits follow the real active edges during live simulation and use the same profile/extra-edge derivation when replaying or running in browser fallback. Camera presets are **Hero**, **Top-Down**, **Focus Selected**, and **Reset**; clicking any endpoint pod selects it exactly like the 2D graph.
+
 ## Browser simulator preview
 Open the latest SentinelML browser preview: https://sentinelml-visual-redesign-sentinelml-updated-e881664f5b9a9813.v0.build
 
