@@ -505,6 +505,7 @@
     predictionInFlight = true;
     try {
       const payload = buildPredictPayload(index);
+      window.sentinelLastPredictEdges = payload.edges;
       const response = await fetchJsonDetailed(
         "/predict",
         {
@@ -847,6 +848,7 @@
 
   window.init = function initWithBackend() {
     simEpoch++;
+    window.sentinelLastPredictEdges = null;
     clearPredictionTimer();
     predictionQueued = false;
     clearBackendScores();
